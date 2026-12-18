@@ -205,6 +205,52 @@ npm run dev
 ```
 Visit `/q/debt-consolidation-client/debt-consolidation`.
 
+## Claude connector (MCP)
+
+Lets Claude (the team's, or a client's own) build, edit, launch and report on quizzes by chat.
+Same design as the Hive Brain connector: stateless MCP over HTTP at `/api/mcp/<key>`.
+
+**Set up**
+1. Admin → **Claude Connector** (sidebar) → name the key and pick its access:
+   - **All clients (agency)**: every client, can create clients and set tracking code.
+   - **Only <client>**: that client's quizzes, brand and leads, nothing else. Give this one to a client.
+2. Copy the connector URL (shown once; only a hash is stored).
+3. In Claude: Settings → Connectors → Add custom connector → paste the URL.
+4. Revoke a key on the same page; it stops working immediately. Quizzes are not affected.
+
+**Tools**: `quiz_format_guide`, `list_clients`, `get_client`, `list_quizzes`, `get_quiz`, `create_quiz`,
+`update_quiz`, `set_quiz_status`, `duplicate_quiz`, `set_quiz_slug`, `list_quiz_versions`,
+`restore_quiz_version`, `quiz_results`, `list_leads`, `update_client_brand`, `create_client` (agency only).
+
+**Guard rails** (all in `lib/mcp/tools.ts`)
+- Every write is validated by `lib/quiz-schema.ts` first. It blocks only problems the change itself
+  introduces; something an older quiz already had is reported but never locks that quiz.
+- New quizzes start as drafts. Changing a live quiz needs an explicit `allow_live_edit` (Claude is told to
+  ask first); changing a live quiz's slug is refused, since it would break links and embeds.
+- Edits carry the `version` from `get_quiz`, so a change made in the builder meanwhile is never overwritten.
+- The previous version is saved before every change (`QuizRevision`): `restore_quiz_version` undoes it.
+- Each write touches one quiz only. Brand changes (which restyle every quiz of a client) need
+  `confirm_affects_all_quizzes`; per-quiz styling uses `themeOverride` instead.
+- Nothing can be deleted through the connector, and webhook URLs/secrets are never returned.
+  Redirect and logo URLs must be http(s), and tracking code (raw HTML) is agency-only.
+
+**First deploy of the connector**: it adds two tables (`McpKey`, `QuizRevision`) and changes no
+existing table. After `docker compose build && docker compose up -d`:
+```bash
+docker compose run --rm migrate npx prisma db push      # adds the two tables; refuses anything destructive
+docker compose run --rm migrate npx tsx scripts/check-quizzes.ts   # read-only health check of every quiz
+```
+
+### Adding a new quiz feature without breaking quizzes
+1. Add the field to the types in `lib/quiz-logic.ts` / `lib/theme.ts` as usual. Make it optional, with
+   the old behaviour when it's missing, so existing quizzes (stored JSON) keep working untouched.
+2. `npm run typecheck` will now **fail** in `lib/quiz-schema.ts` until the new key is added to its list
+   there (and, if it needs rules, to `validateQuizSchema`). That's on purpose: the connector can then
+   never reject or strip the new feature. Mention it in `FORMAT_GUIDE` (`lib/mcp/tools.ts`) so Claude
+   knows how to use it.
+3. Before deploying: `npm run test:mcp` (needs a database with the schema pushed) and
+   `npm run check:quizzes` against a copy of production, which lists any quiz the change would flag.
+
 ## Webhook payload format
 The client's n8n webhook receives both the raw internal answers AND a readable version — no need
 to cross-reference `q1`/`q2` field IDs against the quiz schema to know what was actually answered:
