@@ -84,7 +84,15 @@ test('schema checks reject what would break the public quiz', () => {
   const dupKey = goodSchema()
   ;(dupKey.steps[1] as any).fields.push({ name: 'q1', label: 'Clash', type: 'text' })
   assert.ok(validateQuizSchema(dupKey).errors.some((e) => e.includes('overwrite')))
-  assert.ok(validateQuizSchema({ ...goodSchema(), headlne: 'typo' }).errors.some((e) => e.includes('unknown setting')))
+  assert.ok(checkChange(null, { ...goodSchema(), headlne: 'typo' }).errors.some((e) => e.includes('unknown setting')))
+  assert.ok(checkChange(goodSchema(), { ...goodSchema(), headlne: 'typo' }).errors.some((e) => e.includes('unknown setting')))
+})
+
+test('settings left over from older Quiz OS versions never block a quiz', () => {
+  const legacy = { ...goodSchema(), disqualify: [] }
+  assert.deepEqual(validateQuizSchema(legacy).errors, [])
+  assert.ok(validateQuizSchema(legacy).warnings.some((w) => w.includes('quiz.disqualify')))
+  assert.deepEqual(checkChange(legacy, { ...legacy, headline: 'Edited' }).errors, [])
 })
 
 test('problems a quiz already had never block editing it', () => {

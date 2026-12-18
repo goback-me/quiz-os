@@ -154,7 +154,9 @@ export function validateQuizSchema(input: unknown): Issues {
     if (typeof obj[key] !== 'string' || !(obj[key] as string).trim()) err(`${path}.${key}: required, must be non-empty text`)
   }
 
-  unknownKeys(s, QUIZ_KEYS, 'quiz', true)
+  // A warning here: older quizzes can hold settings from earlier Quiz OS versions (e.g. an empty
+  // `disqualify: []`) that the quiz page ignores. checkChange blocks adding NEW unknown settings.
+  unknownKeys(s, QUIZ_KEYS, 'quiz', false)
   reqString(s, 'headline', 'quiz')
   optString(s, 'subheadline', 'quiz')
   optString(s, 'trustLine', 'quiz')
@@ -266,7 +268,7 @@ export function validateQuizSchema(input: unknown): Issues {
 
     if (contactSteps === 0) err('quiz.steps: needs a contact_fields step at the end — it is the only step that submits the lead')
     if (contactSteps > 1) err('quiz.steps: only one contact_fields step is allowed (the first one would submit early)')
-    if (!collectsContact) warn('quiz.steps: no email or phone is collected — leads may be impossible to follow up')
+    if (!collectsContact) warn('quiz.steps: no required field is set to type email or tel, so contact details are not format-checked (a phone asked as plain text still arrives)')
   }
 
   // --- disqualify action ---
@@ -360,10 +362,15 @@ export function validateTheme(input: unknown, path: string, full: boolean): Issu
  */
 export function checkChange(prev: unknown | null, next: unknown): Issues {
   const after = validateQuizSchema(next)
-  if (prev === null) return after
+  // Settings Claude adds must be known ones (catches typos like "headlne"); ones the quiz already
+  // had stay as warnings from validateQuizSchema.
+  const prevKeys = isObj(prev) ? Object.keys(prev) : []
+  const added = isObj(next) ? Object.keys(next).filter((k) => !prevKeys.includes(k) && !(QUIZ_KEYS as readonly string[]).includes(k)) : []
+  const newUnknown = added.map((k) => `quiz.${k}: unknown setting (known: ${QUIZ_KEYS.join(', ')})`)
+  const warnings = after.warnings.filter((w) => !added.some((k) => w.startsWith(`quiz.${k}: unknown setting`)))
+  if (prev === null) return { errors: [...newUnknown, ...after.errors], warnings }
   const before = new Set(validateQuizSchema(prev).errors)
-  const errors: string[] = []
-  const warnings = [...after.warnings]
+  const errors: string[] = [...newUnknown]
   for (const e of after.errors) {
     if (before.has(e)) warnings.push(`(already in this quiz before, not blocking) ${e}`)
     else errors.push(e)
