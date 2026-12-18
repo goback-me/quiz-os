@@ -20,6 +20,7 @@ model Client {
   updatedAt     DateTime @updatedAt
 
   quizzes Quiz[]
+  mcpKeys McpKey[]
 
   @@index([slug])
 }
@@ -38,6 +39,7 @@ model Quiz {
   updatedAt DateTime @updatedAt
 
   submissions Submission[]
+  revisions   QuizRevision[]
 
   @@unique([clientId, slug])
   @@index([clientId])
@@ -58,4 +60,37 @@ model Submission {
 
   @@index([quizId])
   @@index([webhookStatus])
+}
+
+// A key for the Claude connector (MCP): https://<site>/api/mcp/<key>. Only the SHA-256 hash is
+// stored; the key itself is shown once when it's made. clientId null = agency key (every client);
+// set = that client's own Claude, which can only see and change that client's quizzes.
+model McpKey {
+  id         String    @id @default(cuid())
+  name       String
+  keyHash    String    @unique
+  keyPrefix  String    // first characters, so a key can be recognised in the admin list
+  clientId   String?
+  client     Client?   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  @@index([clientId])
+}
+
+// A quiz as it was just before the connector changed it, so any change can be undone
+// (restore_quiz_version). New table only — adding it never touches existing quizzes.
+model QuizRevision {
+  id        String   @id @default(cuid())
+  quizId    String
+  quiz      Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  name      String
+  slug      String
+  status    String
+  schema    Json
+  source    String   // who replaced this version, e.g. "Claude (Acme team key): update_quiz"
+  createdAt DateTime @default(now())
+
+  @@index([quizId, createdAt])
 }

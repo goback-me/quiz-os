@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { LayoutDashboard, Users, Settings, LogOut } from 'lucide-react'
+import { LayoutDashboard, Users, Settings, LogOut, Plug } from 'lucide-react'
 import { SignOutButton } from '@clerk/nextjs'
 
 export default function Sidebar() {
@@ -24,6 +24,13 @@ export default function Sidebar() {
         >
           <Users size={20} />
           Clients
+        </Link>
+        <Link
+          href="/admin/connector"
+          className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-gray-100 transition-colors text-gray-500 text-sm font-medium"
+        >
+          <Plug size={20} />
+          Claude Connector
         </Link>
       </div>
 
